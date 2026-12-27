@@ -18,6 +18,18 @@ from kirk_runs.contract import (
 from kirk_runs.errors import RunsError
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    # The score key travels in X-Kavara-Key. urllib re-sends custom headers on a
+    # redirect, including to another origin, so following one would hand the key
+    # to wherever the Location points. The API never redirects these calls, so we
+    # refuse to follow: the 3xx surfaces as an error and the key is never re-sent.
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 class ScoreResult(object):
     def __init__(self, release_id, value):
         self.release_id = release_id
@@ -67,7 +79,7 @@ class ApiScorer(object):
             method=method,
         )
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            with _OPENER.open(request, timeout=self.timeout) as response:
                 raw = response.read(MAX_BODY_BYTES + 1)
                 status = response.status
         except urllib.error.HTTPError as error:
