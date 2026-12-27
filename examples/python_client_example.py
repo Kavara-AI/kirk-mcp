@@ -23,6 +23,18 @@ import urllib.error
 ENDPOINT = "https://kirk-mcp.kavara.ai/mcp"
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    # Your CF-Access secret rides in these headers. urllib re-sends custom headers
+    # when it follows a redirect, including to another host, so a redirect would
+    # hand your secret to wherever Location points. The endpoint does not redirect,
+    # so refuse to follow: a 3xx becomes an error and the secret is never re-sent.
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 def call_tool(name: str, arguments: dict) -> dict:
     """Call an MCP tool via JSON-RPC. Returns the parsed result."""
     payload = json.dumps({
@@ -45,7 +57,7 @@ def call_tool(name: str, arguments: dict) -> dict:
     )
 
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        with _OPENER.open(req, timeout=30) as resp:
             body = resp.read().decode("utf-8")
             return json.loads(body)
     except urllib.error.HTTPError as e:
